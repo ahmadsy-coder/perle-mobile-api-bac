@@ -1,0 +1,837 @@
+// ======================================================
+//  PRISMA SCHEMA — SaaS Multi-tenant (PostgreSQL)
+// ======================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ======================================================
+//  ENUMS
+// ======================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  FINANCIAL_MANAGER
+  ADMIN
+  PRESIDENT
+  VICE_PRESIDENT
+  SECRETARY_GENERAL
+  ORGANIZER
+  MEMBER
+}
+
+enum OrganizationType {
+  DAHIRA
+  ASSOCIATION
+  TONTINE
+  GROUPEMENT
+}
+
+enum MembershipRole {
+  SUPER_ADMIN
+  FINANCIAL_MANAGER
+  ADMIN
+  PRESIDENT
+  VICE_PRESIDENT
+  SECRETARY_GENERAL
+  ORGANIZER
+  MEMBER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum ContributionFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+  CUSTOM
+}
+
+enum ContributionStatus {
+  PENDING
+  PAID
+  PARTIAL
+  OVERDUE
+  CANCELLED
+}
+
+enum DebtStatus {
+  ACTIVE
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum TransactionType {
+  CONTRIBUTION
+  DEBT_REPAYMENT
+  FINE
+  DONATION
+  WALLET_SETTLEMENT
+  EXPENSE
+  OTHER
+}
+
+enum IncomeType {
+  CONTRIBUTION
+  DONATION
+  LOAN_REPAYMENT
+  FINE
+  INTEREST
+  OTHER
+}
+
+enum ExpenseCategory {
+  EVENT
+  SOCIAL
+  ADMINISTRATIVE
+  MAINTENANCE
+  DONATION
+  INVESTMENT
+  OPERATIONAL
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  MOBILE_MONEY
+  BANK_TRANSFER
+  CHECK
+  CREDIT_CARD
+  INTERNAL
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  CONTRIBUTION_REMINDER
+  DEBT_REMINDER
+  PAYMENT_CONFIRMATION
+  MEMBERSHIP_UPDATE
+  SYSTEM_ALERT
+  EVENT_CREATED
+  EVENT_UPDATED
+  EVENT_REMINDER
+  EVENT_CANCELLED
+}
+
+enum NotificationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  DELIVERED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+  IN_APP
+}
+
+enum SubscriptionPlan {
+  FREE
+  BASIC
+  PREMIUM
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum EventType {
+  REUNION
+  FETE
+  CONFERENCE
+  FORMATION
+  ACTIVITE_SOCIALE
+  COLLECTE_DE_FONDS
+  AUTRE
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum AttendanceStatus {
+  INVITED
+  PENDING
+  GOING
+  MAYBE
+  NOT_GOING
+}
+
+enum EventVisibility {
+  ORGANIZATION_WIDE
+  INVITE_ONLY
+}
+
+// ======================================================
+//  USERS — Compte global (plateforme)
+// ======================================================
+
+model User {
+  id            String      @id @default(uuid())
+  email         String?     @unique
+  password      String?
+  prenom        String
+  nom           String
+  phone         String      @unique
+  avatar        String?
+  gender        Gender?
+  role          UserRole    @default(MEMBER)
+  isActive      Boolean     @default(true)
+  canCreateOrganization Boolean @default(true)
+
+  memberships   Membership[]
+  organizations Organization[] @relation("OwnedOrganizations")
+  auditLogs     AuditLog[]
+  refreshTokens RefreshToken[]
+  pushTokens    PushToken[]
+
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  lastLoginAt   DateTime?
+
+  @@map("users")
+}
+
+// ======================================================
+//  REFRESH TOKENS
+// ======================================================
+
+model RefreshToken {
+  id           String   @id @default(uuid())
+  token        String   @unique
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt    DateTime
+  isRevoked    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ======================================================
+//  ORGANIZATIONS — Espace indépendant (tenant)
+// ======================================================
+
+model Organization {
+  id            String      @id @default(uuid())
+  name          String
+  description   String?
+  type          OrganizationType
+  logo          String?
+  currency      String      @default("XOF")
+  memberCounter Int         @default(0)
+
+  ownerId       String
+  owner         User        @relation("OwnedOrganizations", fields: [ownerId], references: [id])
+
+  settingsId    String      @unique
+  settings      OrganizationSettings @relation(fields: [settingsId], references: [id])
+
+  address       String?
+  city          String?
+  country       String      @default("Sénégal")
+
+  isActive      Boolean     @default(true)
+
+  // Relations
+  subscription  Subscription?
+  wallet        OrganizationWallet?
+  members       Membership[]
+  contributionPlans ContributionPlan[]
+  contributions Contribution[]
+  debts         Debt[]
+  transactions  Transaction[]
+  expenses      Expense[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  events        Event[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("organizations")
+}
+
+// ======================================================
+//  ORGANIZATION SETTINGS
+// ======================================================
+
+model OrganizationSettings {
+  id                    String    @id @default(uuid())
+
+  allowPartialPayments  Boolean   @default(false)
+  autoReminders         Boolean   @default(true)
+  reminderDays          Int[]     @default([1, 3, 7])
+
+  emailNotifications    Boolean   @default(true)
+  smsNotifications      Boolean   @default(false)
+  whatsappNotifications Boolean   @default(false)
+
+  sessionTimeout        Int       @default(60)
+
+  organization          Organization?
+
+  @@map("organization_settings")
+}
+
+// ======================================================
+//  MEMBERSHIP — User <-> Organization
+// ======================================================
+
+model Membership {
+  id             String         @id @default(uuid())
+  userId         String?
+  organizationId String
+  role           MembershipRole @default(MEMBER)
+  loginId        String         @unique
+  memberNumber   String?
+
+  provisionalFirstName String?
+  provisionalLastName  String?
+  provisionalPhone     String?
+  provisionalEmail     String?
+  provisionalAvatar    String?
+  provisionalGender    String?
+
+  joinDate       DateTime       @default(now())
+  status         MembershipStatus @default(ACTIVE)
+
+  // Relations
+  user           User?          @relation(fields: [userId], references: [id])
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  contributions  Contribution[]
+  debts          Debt[]
+  profile        MemberProfile?
+  transactions   Transaction[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  expenseAttachments ExpenseAttachment[]
+  createdExpenses Expense[] @relation("CreatedExpenses")
+  approvedExpenses Expense[] @relation("ApprovedExpenses")
+  createdEvents   Event[] @relation("CreatedEvents")
+  eventAttendances EventAttendee[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, memberNumber])
+  @@index([provisionalPhone])
+  @@map("memberships")
+}
+
+// ======================================================
+//  MEMBER PROFILE
+// ======================================================
+
+model MemberProfile {
+  id           String      @id @default(uuid())
+  membershipId String      @unique
+
+  membership   Membership  @relation(fields: [membershipId], references: [id])
+
+  photo        String?
+  dateOfBirth  DateTime?
+  gender       Gender?
+  profession   String?
+  emergencyContact String?
+  address      String?
+  city         String?
+  idNumber     String?
+  idType       String?
+
+  @@map("member_profiles")
+}
+
+// ======================================================
+//  CONTRIBUTION PLANS
+// ======================================================
+
+model ContributionPlan {
+  id             String        @id @default(uuid())
+  name           String
+  description    String?
+  amount         Float?
+  amountMale     Float?
+  amountFemale   Float?
+  differentiateByGender  Boolean   @default(false)
+  frequency      ContributionFrequency
+  currency       String @default("XOF")
+  isActive       Boolean @default(true)
+
+  startDate      DateTime
+  endDate        DateTime?
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  contributions  Contribution[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("contribution_plans")
+}
+
+// ======================================================
+//  CONTRIBUTIONS
+// ======================================================
+
+model Contribution {
+  id                  String            @id @default(uuid())
+  membershipId        String
+  contributionPlanId  String
+  organizationId      String
+  amount              Float
+  amountPaid          Float             @default(0)
+  paymentDate         DateTime?
+  dueDate             DateTime
+  status              ContributionStatus @default(PENDING)
+  paymentMethod       PaymentMethod?
+  transactionId       String?
+
+  membership          Membership        @relation(fields: [membershipId], references: [id])
+  contributionPlan    ContributionPlan  @relation(fields: [contributionPlanId], references: [id])
+  organization        Organization      @relation(fields: [organizationId], references: [id])
+  transaction         Transaction?      @relation(fields: [transactionId], references: [id])
+
+  partialPayments     PartialPayment[]
+
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([membershipId, createdAt])
+  @@map("contributions")
+}
+
+// ======================================================
+//  PARTIAL PAYMENTS
+// ======================================================
+
+model PartialPayment {
+  id              String     @id @default(uuid())
+  contributionId  String
+
+  amount          Float
+  paymentDate     DateTime   @default(now())
+  paymentMethod   PaymentMethod?
+
+  contribution    Contribution @relation(fields: [contributionId], references: [id])
+
+  @@map("partial_payments")
+}
+
+// ======================================================
+//  DEBTS
+// ======================================================
+
+model Debt {
+  id              String     @id @default(uuid())
+
+  membershipId    String
+  organizationId  String
+
+  title           String
+  description     String?
+  initialAmount   Float
+  remainingAmount Float
+  dueDate         DateTime?
+
+  status          DebtStatus @default(ACTIVE)
+
+  membership      Membership @relation(fields: [membershipId], references: [id])
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  repayments      Repayment[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("debts")
+}
+
+// ======================================================
+//  REPAYMENTS
+// ======================================================
+
+model Repayment {
+  id             String     @id @default(uuid())
+
+  debtId         String
+  amount         Float
+  paymentDate    DateTime   @default(now())
+  paymentMethod  PaymentMethod?
+
+  transactionId  String?    @unique
+
+  debt           Debt       @relation(fields: [debtId], references: [id])
+  transaction    Transaction? @relation(fields: [transactionId], references: [id])
+
+  @@map("repayments")
+}
+
+// ======================================================
+//  TRANSACTIONS
+// ======================================================
+
+model Transaction {
+  id             String     @id @default(uuid())
+
+  organizationId String
+  membershipId   String?
+
+  type           TransactionType
+  amount         Float
+  currency       String     @default("XOF")
+  description    String?
+
+  paymentMethod  PaymentMethod
+  paymentStatus  PaymentStatus @default(COMPLETED)
+  reference      String?    @unique
+
+  metadata       Json?
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  membership     Membership?  @relation(fields: [membershipId], references: [id])
+  walletId       String?
+  wallet         OrganizationWallet? @relation(fields: [walletId], references: [id])
+  contributions  Contribution[]
+  repayment      Repayment?
+  expense        Expense[]
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([membershipId, createdAt])
+  @@map("transactions")
+}
+
+// ======================================================
+//  ORGANIZATION WALLET
+// ======================================================
+
+model OrganizationWallet {
+  id              String   @id @default(uuid())
+
+  organizationId  String   @unique
+  organization    Organization @relation(fields: [organizationId], references: [id])
+
+  initialBalance  Float    @default(0)
+  currentBalance  Float    @default(0)
+  currency        String   @default("XOF")
+
+  totalIncome     Float    @default(0)
+  totalExpenses   Float    @default(0)
+  lastUpdated     DateTime @updatedAt
+
+  expenses        Expense[]
+  transactions    Transaction[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("organization_wallets")
+}
+
+// ======================================================
+//  EXPENSE
+// ======================================================
+
+model Expense {
+  id              String          @id @default(uuid())
+
+  organizationId  String
+  walletId        String
+  createdById     String
+  transactionId   String?
+  approvedById    String?
+  eventId         String?
+
+  title           String
+  description     String?
+  amount          Float
+  currency        String          @default("XOF")
+  category        ExpenseCategory
+  status          ExpenseStatus   @default(PENDING)
+
+  expenseDate     DateTime        @default(now())
+  approvedAt      DateTime?
+
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  wallet          OrganizationWallet @relation(fields: [walletId], references: [id])
+  createdBy       Membership      @relation("CreatedExpenses", fields: [createdById], references: [id])
+  approvedBy      Membership?     @relation("ApprovedExpenses", fields: [approvedById], references: [id])
+  transaction     Transaction?    @relation(fields: [transactionId], references: [id])
+  event           Event?          @relation("EventExpenses", fields: [eventId], references: [id])
+
+  attachments     ExpenseAttachment[]
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([walletId])
+  @@index([category])
+  @@index([status])
+  @@index([organizationId, createdAt])
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+// ======================================================
+//  EXPENSE ATTACHMENT
+// ======================================================
+
+model ExpenseAttachment {
+  id              String   @id @default(uuid())
+  expenseId       String
+
+  fileName        String
+  fileUrl         String
+  fileType        String
+  fileSize        Int?
+
+  uploadedById    String
+  uploadedBy      Membership @relation(fields: [uploadedById], references: [id])
+  expense         Expense  @relation(fields: [expenseId], references: [id])
+
+  createdAt       DateTime @default(now())
+
+  @@index([expenseId])
+  @@map("expense_attachments")
+}
+
+// ======================================================
+//  NOTIFICATIONS
+// ======================================================
+
+model Notification {
+  id             String          @id @default(uuid())
+  organizationId String
+  membershipId   String?
+
+  type           NotificationType
+  title          String
+  message        String
+  priority       NotificationPriority @default(MEDIUM)
+
+  channels       NotificationChannel[]
+  status         NotificationStatus @default(PENDING)
+  sentAt         DateTime?
+
+  relatedId      String?
+  relatedType    String?
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  membership     Membership?  @relation(fields: [membershipId], references: [id])
+
+  createdAt      DateTime @default(now())
+
+  @@map("notifications")
+}
+
+// ======================================================
+//  SUBSCRIPTIONS
+// ======================================================
+
+model Subscription {
+  id             String       @id @default(uuid())
+  organizationId String       @unique
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  plan           SubscriptionPlan
+  status         SubscriptionStatus @default(ACTIVE)
+
+  startDate      DateTime
+  endDate        DateTime?
+
+  maxMembers     Int
+  currentUsage   Int @default(0)
+
+  price          Float
+  currency       String @default("XOF")
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("subscriptions")
+}
+
+// ======================================================
+//  AUDIT LOGS
+// ======================================================
+
+model AuditLog {
+  id             String     @id @default(uuid())
+
+  organizationId String?
+  userId         String
+  membershipId   String?
+
+  action         String
+  resource       String
+  resourceId     String?
+  details        Json?
+
+  ipAddress      String?
+  userAgent      String?
+
+  // Traçabilité financière
+  financialImpact  Float?
+  previousBalance  Float?
+  newBalance       Float?
+
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  user           User          @relation(fields: [userId], references: [id])
+  membership     Membership?   @relation(fields: [membershipId], references: [id])
+
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([membershipId])
+  @@index([resource])
+  @@map("audit_logs")
+}
+
+// ======================================================
+//  PUSH TOKENS
+// ======================================================
+
+model PushToken {
+  id          String   @id @default(uuid())
+
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  token       String   @unique
+  platform    String?  // "ios" | "android"
+  deviceName  String?
+
+  isActive    Boolean  @default(true)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+// ======================================================
+//  EVENTS — Événements de l'organisation
+// ======================================================
+
+model Event {
+  id              String      @id @default(uuid())
+  organizationId  String
+  createdById     String
+
+  title           String
+  description     String?
+  type            EventType
+  status          EventStatus @default(DRAFT)
+  visibility      EventVisibility @default(ORGANIZATION_WIDE)
+
+  startDate       DateTime
+  endDate         DateTime?
+  location        String?
+  locationUrl     String?
+
+  isOnline        Boolean     @default(false)
+  meetingLink     String?
+
+  coverImage      String?
+  maxParticipants Int?
+
+  estimatedBudget Float?
+  actualExpense   Float?
+
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  createdBy       Membership  @relation("CreatedEvents", fields: [createdById], references: [id])
+  attendees       EventAttendee[]
+  expenses        Expense[]   @relation("EventExpenses")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([organizationId, startDate])
+  @@index([status])
+  @@index([createdById])
+  @@map("events")
+}
+
+// ======================================================
+//  EVENT ATTENDEES — Participation des membres
+// ======================================================
+
+model EventAttendee {
+  id             String           @id @default(uuid())
+  eventId        String
+  membershipId   String
+
+  status         AttendanceStatus @default(PENDING)
+  respondedAt    DateTime?
+
+  event          Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  membership     Membership       @relation(fields: [membershipId], references: [id])
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([eventId, membershipId])
+  @@index([membershipId])
+  @@index([status])
+  @@map("event_attendees")
+}
