@@ -1,6 +1,6 @@
 import crypto from "crypto";
-import { env } from "../../../config/env.js";
-import logger from "../../../config/logger.js";
+import { env } from "../../config/env.js";
+import logger from "../../config/logger.js";
 
 const WAVE_WEBHOOK_TOLERANCE_SECONDS = 300;
 

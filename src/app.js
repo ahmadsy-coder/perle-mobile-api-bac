@@ -21,6 +21,7 @@ import { dashboardRoutes } from "./modules/statisques/dashboard.module.js";
 import { notificationRoutes } from "./modules/notifications/notification.module.js";
 import { pushTokenRoutes } from "./modules/push-tokens/push-token.module.js";
 import { eventRoutes } from "./modules/events/event.module.js";
+import { paymentRoutes } from "./modules/payements/payements.module.js";
 
 const app = express();
 const specs = swaggerJSDoc(swaggerOptions);
@@ -30,6 +31,7 @@ app.set("trust proxy", 1);
 
 // ✅ Middlewares globaux dans le bon ordre
 app.use(cors(getCorsOptions()));
+app.use("/api/payments/wave/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -57,6 +59,7 @@ app.use("/api/expenses", expenseRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/push-tokens", pushTokenRoutes);
 app.use("/api/events", eventRoutes);
+app.use("/api/payments", paymentRoutes);
 
 
 // Route par défaut pour vérifier que l'API tourne

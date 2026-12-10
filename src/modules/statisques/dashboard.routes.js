@@ -11,7 +11,7 @@ router.use(protect());
 
 /**
  * @swagger
- * /api/dashboards/{organizationId}:
+ * /api/statistiques/{organizationId}:
  *   get:
  *     summary: Récupérer le dashboard par défaut (Redirection intelligente)
  *     description: |
@@ -74,7 +74,7 @@ router.get(
 
 /**
  * @swagger
- * /api/dashboards/{organizationId}/management:
+ * /api/statistiques/{organizationId}/management:
  *   get:
  *     summary: Récupérer le dashboard de GESTION (Admin & Financial)
  *     description: |
@@ -193,7 +193,7 @@ router.get(
 
 /**
  * @swagger
- * /api/dashboards/{organizationId}/personal:
+ * /api/statistiques/{organizationId}/personal:
  *   get:
  *     summary: Récupérer le dashboard PERSONNEL
  *     description: |
@@ -307,7 +307,7 @@ router.get(
 
 /**
  * @swagger
- * /api/dashboards/{organizationId}/auto:
+ * /api/statistiques/{organizationId}/auto:
  *   get:
  *     summary: Récupérer le dashboard de manière flexible (Espace sélectionnable)
  *     description: |

@@ -1,5 +1,5 @@
-import { WaveProvider } from "./providers/wave.provider.js";
-import { PaymentRepository } from "./payment.repository.js";
+import { WaveProvider } from "./wave.provider.js";
+import { PaymentRepository } from "./payements.repository.js";
 import { NotificationService } from "../notifications/notification.module.js";
 import {
   NotFoundError,
@@ -87,9 +87,9 @@ export class PaymentService {
 
     const status = await waveProvider.checkPaymentStatus(waveSessionId);
 
-    if (status.status === "succeeded") {
+    if (status.status === "COMPLETED") {
       await this.#handleSuccess(waveSessionId);
-    } else if (status.status === "failed") {
+    } else if (status.status === "FAILED") {
       await paymentRepo.failTransaction(waveSessionId, "Paiement échoué côté Wave");
     }
 

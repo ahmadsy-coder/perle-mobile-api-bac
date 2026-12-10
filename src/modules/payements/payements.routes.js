@@ -1,11 +1,11 @@
 import { Router } from "express";
-import { PaymentController } from "./payment.controller.js";
+import { PaymentController } from "./payements.controller.js";
 import { validate } from "../../shared/middlewares/validate.middleware.js";
 import { protect } from "../../shared/middlewares/auth.middleware.js";
 import {
   initiatePaymentSchema,
   checkPaymentSchema,
-} from "./payment.schema.js";
+} from "./payements.schema.js";
 
 const router = Router();
 const paymentController = new PaymentController();

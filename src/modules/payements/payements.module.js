@@ -1,2 +1,2 @@
-import paymentRoutes from "./payment.routes.js";
+import paymentRoutes from "./payements.routes.js";
 export { paymentRoutes };

@@ -1,17 +1,16 @@
 import { z } from "zod";
-import { objectId } from "../../shared/utils/schema.helpers.js";
 
 export const PAYABLE_TYPES = ["CONTRIBUTION", "DEBT"];
 
 export const initiatePaymentSchema = z.object({
   params: z.object({
-    organizationId: objectId("L'organisation"),
+    organizationId: z.string().uuid("L'identifiant de l'organisation est invalide"),
   }),
   body: z.object({
     type: z.enum(PAYABLE_TYPES, {
       errorMap: () => ({ message: "Le type doit être CONTRIBUTION ou DEBT" }),
     }),
-    resourceId: objectId("La ressource"),
+    resourceId: z.string().uuid("L'identifiant de la ressource est invalide"),
     successUrl: z
       .string()
       .url("URL de succès invalide")
@@ -27,7 +26,7 @@ export const initiatePaymentSchema = z.object({
 
 export const checkPaymentSchema = z.object({
   params: z.object({
-    organizationId: objectId("L'organisation"),
+    organizationId: z.string().uuid("L'identifiant de l'organisation est invalide"),
     sessionId: z.string().min(1, "Session ID requis"),
   }),
 });

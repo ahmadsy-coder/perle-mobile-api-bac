@@ -48,7 +48,7 @@ export const env = {
   IS_DEV: process.env.NODE_ENV === "development",
 
   DATABASE_URL: process.env.DATABASE_URL,
-  FRONTEND_URL: process.env.FRONTEND_URL || "http://localhost:5173",
+  FRONTEND_URL: process.env.FRONTEND_URL || "http://localhost:4200",
 
   JWT_SECRET: process.env.JWT_SECRET,
   JWT_DURATION: process.env.JWT_DURATION || "15m",
@@ -58,6 +58,8 @@ export const env = {
   CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || "",
   CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY || "",
   CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET || "",
+  WAVE_API_KEY: process.env.WAVE_API_KEY || "",
+  WAVE_WEBHOOK_SECRET: process.env.WAVE_WEBHOOK_SECRET || "",
 
   LOG_LEVEL: process.env.LOG_LEVEL || (isProd ? "info" : "debug"),
 };

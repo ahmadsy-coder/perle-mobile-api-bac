@@ -3,8 +3,9 @@
  * sont limités à l'origine explicitement configurée pour l'application web.
  */
 export const getCorsOptions = () => {
+  const configuredOrigins = process.env.FRONTEND_URL || "http://localhost:4200";
   const allowedOrigins = new Set([
-    process.env.FRONTEND_URL || "http://localhost:5173",
+    ...configuredOrigins.split(",").map((origin) => origin.trim()).filter(Boolean),
     `http://localhost:${process.env.PORT || 3000}`,
   ]);
 
