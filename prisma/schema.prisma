@@ -82,6 +82,8 @@ enum TransactionType {
   DONATION
   WALLET_SETTLEMENT
   EXPENSE
+  MEMBER_RECEIPT
+  MEMBER_REFUND
   OTHER
 }
 
@@ -116,6 +118,7 @@ enum ExpenseStatus {
 enum PaymentMethod {
   CASH
   MOBILE_MONEY
+  WAVE
   BANK_TRANSFER
   CHECK
   CREDIT_CARD
@@ -127,6 +130,120 @@ enum PaymentStatus {
   COMPLETED
   FAILED
   REFUNDED
+}
+
+enum AccountingOperationType {
+  RECEIPT
+  ALLOCATION
+  ADVANCE_MOVEMENT
+  ALLOCATION_RELEASE
+  REFUND
+  ADJUSTMENT
+}
+
+enum FundingBucket {
+  UNALLOCATED
+  EXTERNAL_ALLOC_ACTIVE
+  ADVANCE_CONSUMED
+  ADVANCE_AVAILABLE
+  REFUND_RESERVED
+  RELEASE_RESERVED
+  REFUNDED
+  ADJUSTED_OUT
+}
+
+enum FundingLotEntryType {
+  ORIGIN
+  TRANSFER
+}
+
+enum PartialPaymentSource {
+  EXTERNAL
+  ADVANCE
+  LEGACY_UNMATCHED
+}
+
+enum AdvanceMovementType {
+  RECEIPT_TO_ADVANCE
+  CONTRIBUTION_CONSUMPTION
+  ALLOCATION_RELEASE
+  ADVANCE_REFUND
+  ADJUSTMENT
+}
+
+enum AdvanceDirection {
+  CREDIT
+  DEBIT
+}
+
+enum PaymentReceiptSource {
+  MANUAL
+  WAVE
+}
+
+enum PaymentAttemptStatus {
+  CREATING
+  PENDING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+  OUTCOME_UNKNOWN
+  RECONCILIATION_REQUIRED
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  RETRYABLE_FAILED
+  RECONCILIATION_REQUIRED
+}
+
+enum AllocationReleaseStatus {
+  RESERVED
+  POSTED
+  FAILED_FINAL
+}
+
+enum AllocationReleaseCause {
+  CONTRIBUTION_CANCELLATION
+  PAYMENT_CORRECTION
+  MANUAL_REVERSAL
+}
+
+enum RefundStatus {
+  REQUESTED
+  RESERVED
+  SUBMITTING
+  PENDING_PROVIDER
+  OUTCOME_UNKNOWN
+  SUCCEEDED
+  FAILED_FINAL
+  RECONCILIATION_REQUIRED
+}
+
+enum RefundOriginType {
+  EXTERNAL_ALLOCATION
+  ADVANCE_AVAILABLE
+  ADVANCE_CONSUMED
+}
+
+enum AdjustmentDirection {
+  CREDIT
+  DEBIT
+}
+
+enum AdjustmentStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  POSTED
+  REJECTED
+}
+
+enum AdjustmentApprovalDecision {
+  APPROVED
+  REJECTED
 }
 
 enum NotificationType {
@@ -297,6 +414,12 @@ model Organization {
   notifications Notification[]
   auditLogs     AuditLog[]
   events        Event[]
+  paymentReceipts PaymentReceipt[]
+  advanceAccounts AdvanceAccount[]
+  paymentAttempts PaymentAttempt[]
+  refundRequests RefundRequest[]
+  accountingPolicies OrganizationAccountingPolicy[]
+  adjustmentOperations AdjustmentOperation[]
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -362,11 +485,19 @@ model Membership {
   approvedExpenses Expense[] @relation("ApprovedExpenses")
   createdEvents   Event[] @relation("CreatedEvents")
   eventAttendances EventAttendee[]
+  paymentReceipts PaymentReceipt[]
+  advanceAccounts AdvanceAccount[]
+  paymentAttempts PaymentAttempt[]
+  refundRequests RefundRequest[] @relation("MembershipRefundRequests")
+  createdAdjustmentOperations AdjustmentOperation[] @relation("AdjustmentCreator")
+  adjustmentApprovals AdjustmentApproval[] @relation("AdjustmentApprover")
+  releaseRequests AllocationReleaseOperation[] @relation("ReleaseRequester")
 
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@unique([organizationId, memberNumber])
+  @@unique([id, organizationId], map: "memberships_id_organization_key")
   @@index([provisionalPhone])
   @@map("memberships")
 }
@@ -422,6 +553,7 @@ model ContributionPlan {
   updatedAt      DateTime @updatedAt
 
   @@map("contribution_plans")
+  @@unique([id, organizationId], map: "contribution_plans_id_organization_key")
 }
 
 // ======================================================
@@ -433,6 +565,8 @@ model Contribution {
   membershipId        String
   contributionPlanId  String
   organizationId      String
+  periodKey           String            @db.VarChar(7)
+  currency            String?
   amount              Float
   amountPaid          Float             @default(0)
   paymentDate         DateTime?
@@ -441,16 +575,19 @@ model Contribution {
   paymentMethod       PaymentMethod?
   transactionId       String?
 
-  membership          Membership        @relation(fields: [membershipId], references: [id])
-  contributionPlan    ContributionPlan  @relation(fields: [contributionPlanId], references: [id])
+  membership          Membership        @relation(fields: [membershipId, organizationId], references: [id, organizationId])
+  contributionPlan    ContributionPlan  @relation(fields: [contributionPlanId, organizationId], references: [id, organizationId])
   organization        Organization      @relation(fields: [organizationId], references: [id])
   transaction         Transaction?      @relation(fields: [transactionId], references: [id])
 
   partialPayments     PartialPayment[]
+  paymentAttempts     PaymentAttempt[]
 
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
+  @@unique([organizationId, contributionPlanId, membershipId, periodKey], map: "contributions_org_plan_member_period_key")
+  @@unique([id, organizationId, membershipId, currency], map: "contributions_id_tenant_currency_key")
   @@index([organizationId, createdAt])
   @@index([membershipId, createdAt])
   @@map("contributions")
@@ -465,11 +602,31 @@ model PartialPayment {
   contributionId  String
 
   amount          Float
+  amountExact     Decimal?   @db.Decimal(20, 4)
   paymentDate     DateTime   @default(now())
   paymentMethod   PaymentMethod?
+  source          PartialPaymentSource @default(LEGACY_UNMATCHED)
+  organizationId  String?
+  membershipId    String?
+  currency        String?
+  paymentReceiptId String?
+  fundingLotId    String?
+  advanceMovementId String?  @unique
+  accountingOperationId String? @unique
+  idempotencyKey  String?    @unique
 
   contribution    Contribution @relation(fields: [contributionId], references: [id])
+  paymentReceipt  PaymentReceipt? @relation("ReceiptAllocations", fields: [paymentReceiptId], references: [id], onDelete: Restrict)
+  fundingLot      FundingLot? @relation("ExternalAllocationFundingLot", fields: [fundingLotId], references: [id], onDelete: Restrict)
+  advanceMovement AdvanceMovement? @relation("AllocationConsumption", fields: [advanceMovementId], references: [id], onDelete: Restrict)
+  accountingOperation AccountingOperation? @relation("PartialPaymentOperation", fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  fundingLotEntries FundingLotEntry[] @relation("PartialPaymentLotEntries")
+  releaseOperations AllocationReleaseOperation[] @relation("ReleaseSourceAllocation")
+  refundAllocations RefundAllocation[]
 
+  @@index([paymentReceiptId])
+  @@index([contributionId, paymentDate])
+  @@index([organizationId, membershipId, currency])
   @@map("partial_payments")
 }
 
@@ -487,18 +644,21 @@ model Debt {
   description     String?
   initialAmount   Float
   remainingAmount Float
+  currency        String?
   dueDate         DateTime?
 
   status          DebtStatus @default(ACTIVE)
 
-  membership      Membership @relation(fields: [membershipId], references: [id])
+  membership      Membership @relation(fields: [membershipId, organizationId], references: [id, organizationId])
   organization    Organization @relation(fields: [organizationId], references: [id])
   repayments      Repayment[]
+  paymentAttempts PaymentAttempt[]
 
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@map("debts")
+  @@unique([id, organizationId, membershipId, currency], map: "debts_id_tenant_currency_key")
 }
 
 // ======================================================
@@ -530,6 +690,8 @@ model Transaction {
 
   organizationId String
   membershipId   String?
+  paymentReceiptId String? @unique
+  refundRequestId String? @unique
 
   type           TransactionType
   amount         Float
@@ -549,6 +711,8 @@ model Transaction {
   contributions  Contribution[]
   repayment      Repayment?
   expense        Expense[]
+  paymentReceipt PaymentReceipt? @relation("ReceiptTreasury", fields: [paymentReceiptId], references: [id], onDelete: Restrict)
+  refundRequest  RefundRequest? @relation("RefundTreasury", fields: [refundRequestId], references: [id], onDelete: Restrict)
 
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -556,6 +720,393 @@ model Transaction {
   @@index([organizationId, createdAt])
   @@index([membershipId, createdAt])
   @@map("transactions")
+}
+
+model AccountingOperation {
+  id             String @id @default(uuid())
+  type           AccountingOperationType
+  idempotencyKey String @unique
+  createdAt      DateTime @default(now())
+
+  fundingLotEntries FundingLotEntry[]
+  paymentReceipt PaymentReceipt? @relation("ReceiptOperation")
+  partialPayment PartialPayment? @relation("PartialPaymentOperation")
+  advanceMovement AdvanceMovement? @relation("MovementOperation")
+  allocationRelease AllocationReleaseOperation? @relation("ReleaseOperation")
+  refundRequest RefundRequest? @relation("RefundOperation")
+  adjustmentOperation AdjustmentOperation? @relation("AdjustmentOperationAccounting")
+  events AccountingOperationEvent[]
+
+  @@index([type, createdAt])
+  @@map("accounting_operations")
+}
+
+model AccountingOperationEvent {
+  id             String @id @default(uuid())
+  accountingOperationId String
+  eventType      String
+  details        Json?
+  createdAt      DateTime @default(now())
+
+  accountingOperation AccountingOperation @relation(fields: [accountingOperationId], references: [id], onDelete: Restrict)
+
+  @@index([accountingOperationId, createdAt])
+  @@map("accounting_operation_events")
+}
+
+model PaymentReceipt {
+  id                 String @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  currency           String
+  source             PaymentReceiptSource
+  paymentMethod      PaymentMethod
+  amount             Decimal @db.Decimal(20, 4)
+  idempotencyKey     String
+  providerReference  String? @unique
+  paymentAttemptId   String? @unique
+  accountingOperationId String @unique
+  receivedAt         DateTime @default(now())
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership         Membership @relation(fields: [membershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  paymentAttempt     PaymentAttempt? @relation("AttemptReceipt", fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  accountingOperation AccountingOperation @relation("ReceiptOperation", fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  transaction        Transaction? @relation("ReceiptTreasury")
+  fundingLot         FundingLot? @relation("ReceiptFundingLot")
+  allocations        PartialPayment[] @relation("ReceiptAllocations")
+
+  @@unique([organizationId, membershipId, idempotencyKey])
+  @@unique([id, organizationId, membershipId, currency], map: "payment_receipts_id_tenant_currency_key")
+  @@index([organizationId, membershipId, receivedAt])
+  @@map("payment_receipts")
+}
+
+model AdvanceAccount {
+  id                 String @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  currency           String
+  availableBalance   Decimal @default(0) @db.Decimal(20, 4)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership         Membership @relation(fields: [membershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  fundingLots        FundingLot[]
+  movements          AdvanceMovement[]
+  refundRequests     RefundRequest[]
+  adjustmentOperations AdjustmentOperation[]
+
+  @@unique([organizationId, membershipId, currency])
+  @@unique([id, organizationId, membershipId, currency], map: "advance_accounts_id_tenant_currency_key")
+  @@index([membershipId, currency])
+  @@map("advance_accounts")
+}
+
+model FundingLot {
+  id                 String @id @default(uuid())
+  accountId          String
+  organizationId     String
+  membershipId       String
+  currency           String
+  principalAmount    Decimal @db.Decimal(20, 4)
+  sourceReceiptId    String? @unique
+  sourceAdjustmentOperationId String? @unique
+  createdAt          DateTime @default(now())
+
+  account            AdvanceAccount @relation(fields: [accountId, organizationId, membershipId, currency], references: [id, organizationId, membershipId, currency], onDelete: Restrict)
+  sourceReceipt      PaymentReceipt? @relation("ReceiptFundingLot", fields: [sourceReceiptId], references: [id], onDelete: Restrict)
+  sourceAdjustment   AdjustmentOperation? @relation("AdjustmentFundingLot", fields: [sourceAdjustmentOperationId], references: [id], onDelete: Restrict)
+  entries            FundingLotEntry[]
+  movementAllocations AdvanceMovementAllocation[]
+  externalAllocations PartialPayment[] @relation("ExternalAllocationFundingLot")
+  refundAllocations  RefundAllocation[]
+
+  @@unique([id, accountId, organizationId, membershipId, currency], map: "funding_lots_id_account_tenant_currency_key")
+  @@index([accountId, createdAt])
+  @@map("funding_lots")
+}
+
+model FundingLotEntry {
+  id                 String @id @default(uuid())
+  fundingLotId       String
+  accountingOperationId String
+  lineNumber         Int
+  entryType          FundingLotEntryType
+  fromBucket         FundingBucket?
+  toBucket           FundingBucket
+  amount             Decimal @db.Decimal(20, 4)
+  idempotencyKey     String @unique
+  partialPaymentId   String?
+  refundAllocationId String?
+  createdAt          DateTime @default(now())
+
+  fundingLot         FundingLot @relation(fields: [fundingLotId], references: [id], onDelete: Restrict)
+  accountingOperation AccountingOperation @relation(fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  advanceMovementAllocation AdvanceMovementAllocation? @relation("MovementAllocationEntry")
+  partialPayment     PartialPayment? @relation("PartialPaymentLotEntries", fields: [partialPaymentId], references: [id], onDelete: Restrict)
+  refundAllocation   RefundAllocation? @relation("RefundAllocationLotEntries", fields: [refundAllocationId], references: [id], onDelete: Restrict)
+
+  @@unique([accountingOperationId, lineNumber])
+  @@index([fundingLotId, createdAt])
+  @@index([fundingLotId, toBucket])
+  @@index([partialPaymentId])
+  @@index([refundAllocationId])
+  @@map("funding_lot_entries")
+}
+
+model AdvanceMovement {
+  id                 String @id @default(uuid())
+  accountId          String
+  organizationId     String
+  membershipId       String
+  currency           String
+  type               AdvanceMovementType
+  direction          AdvanceDirection
+  amount             Decimal @db.Decimal(20, 4)
+  accountingOperationId String @unique
+  createdAt          DateTime @default(now())
+
+  account            AdvanceAccount @relation(fields: [accountId, organizationId, membershipId, currency], references: [id, organizationId, membershipId, currency], onDelete: Restrict)
+  accountingOperation AccountingOperation @relation("MovementOperation", fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  allocations        AdvanceMovementAllocation[]
+  consumedAllocation PartialPayment? @relation("AllocationConsumption")
+  releaseOperation  AllocationReleaseOperation? @relation("ReleaseMovement")
+  refundRequest     RefundRequest? @relation("RefundAdvanceMovement")
+  adjustmentOperation AdjustmentOperation? @relation("AdjustmentMovement")
+
+  @@unique([id, accountId, organizationId, membershipId, currency], map: "advance_movements_id_account_tenant_currency_key")
+  @@index([accountId, createdAt])
+  @@map("advance_movements")
+}
+
+model AdvanceMovementAllocation {
+  id                 String @id @default(uuid())
+  movementId         String
+  fundingLotId       String
+  accountId          String
+  organizationId     String
+  membershipId       String
+  currency           String
+  amount             Decimal @db.Decimal(20, 4)
+  fundingLotEntryId  String @unique
+  refundAllocationId String? @unique
+
+  movement           AdvanceMovement @relation(fields: [movementId, accountId, organizationId, membershipId, currency], references: [id, accountId, organizationId, membershipId, currency], onDelete: Restrict)
+  fundingLot         FundingLot @relation(fields: [fundingLotId, accountId, organizationId, membershipId, currency], references: [id, accountId, organizationId, membershipId, currency], onDelete: Restrict)
+  fundingLotEntry    FundingLotEntry @relation("MovementAllocationEntry", fields: [fundingLotEntryId], references: [id], onDelete: Restrict)
+  refundAllocation   RefundAllocation? @relation("RefundAdvanceSlice", fields: [refundAllocationId], references: [id], onDelete: Restrict)
+
+  @@unique([movementId, fundingLotId, refundAllocationId])
+  @@index([fundingLotId])
+  @@map("advance_movement_allocations")
+}
+
+model PaymentAttempt {
+  id                 String @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  currency           String
+  contributionId     String?
+  debtId             String?
+  provider           String
+  providerSessionId  String? @unique
+  idempotencyKey     String
+  requestedAmount    Decimal @db.Decimal(20, 4)
+  status             PaymentAttemptStatus
+  expiresAt          DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership         Membership @relation(fields: [membershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  contribution       Contribution? @relation(fields: [contributionId], references: [id], onDelete: Restrict)
+  debt               Debt? @relation(fields: [debtId], references: [id], onDelete: Restrict)
+  receipt            PaymentReceipt? @relation("AttemptReceipt")
+  webhookEvents      WebhookEvent[]
+
+  @@unique([organizationId, membershipId, idempotencyKey])
+  @@index([organizationId, contributionId, status])
+  @@index([organizationId, debtId, status])
+  @@map("payment_attempts")
+}
+
+model WebhookEvent {
+  id                 String @id @default(uuid())
+  provider           String
+  providerEventId    String?
+  dedupeKey          String @unique
+  paymentAttemptId   String?
+  refundRequestId    String?
+  eventType          String
+  status             WebhookEventStatus
+  payload            Json?
+  receivedAt         DateTime @default(now())
+  processedAt        DateTime?
+  retryCount         Int @default(0)
+  lastError          String?
+
+  paymentAttempt     PaymentAttempt? @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  refundRequest      RefundRequest? @relation(fields: [refundRequestId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerEventId])
+  @@index([status, receivedAt])
+  @@map("webhook_events")
+}
+
+model AllocationReleaseOperation {
+  id                 String @id @default(uuid())
+  sourceAllocationId String
+  organizationId     String
+  membershipId       String
+  currency           String
+  causeType          AllocationReleaseCause
+  causeId            String
+  amount             Decimal @db.Decimal(20, 4)
+  status             AllocationReleaseStatus
+  accountingOperationId String @unique
+  movementId         String? @unique
+  requestedByMembershipId String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  sourceAllocation   PartialPayment @relation("ReleaseSourceAllocation", fields: [sourceAllocationId], references: [id], onDelete: Restrict)
+  accountingOperation AccountingOperation @relation("ReleaseOperation", fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  movement           AdvanceMovement? @relation("ReleaseMovement", fields: [movementId], references: [id], onDelete: Restrict)
+  requestedBy        Membership @relation("ReleaseRequester", fields: [requestedByMembershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([sourceAllocationId, causeType, causeId])
+  @@index([organizationId, membershipId, status])
+  @@map("allocation_release_operations")
+}
+
+model RefundRequest {
+  id                 String @id @default(uuid())
+  organizationId     String
+  membershipId       String
+  currency           String
+  amount             Decimal @db.Decimal(20, 4)
+  status             RefundStatus
+  idempotencyKey     String
+  providerRefundId   String? @unique
+  accountingOperationId String @unique
+  advanceAccountId   String?
+  advanceMovementId  String? @unique
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership         Membership @relation("MembershipRefundRequests", fields: [membershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  advanceAccount     AdvanceAccount? @relation(fields: [advanceAccountId], references: [id], onDelete: Restrict)
+  accountingOperation AccountingOperation @relation("RefundOperation", fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  advanceMovement    AdvanceMovement? @relation("RefundAdvanceMovement", fields: [advanceMovementId], references: [id], onDelete: Restrict)
+  transaction        Transaction? @relation("RefundTreasury")
+  allocations        RefundAllocation[]
+  webhookEvents      WebhookEvent[]
+
+  @@unique([organizationId, membershipId, idempotencyKey])
+  @@unique([id, organizationId, membershipId, currency], map: "refund_requests_id_tenant_currency_key")
+  @@index([organizationId, membershipId, status])
+  @@map("refund_requests")
+}
+
+model RefundAllocation {
+  id                 String @id @default(uuid())
+  refundRequestId    String
+  organizationId     String
+  membershipId       String
+  currency           String
+  originType         RefundOriginType
+  fundingLotId       String
+  partialPaymentId   String?
+  amount             Decimal @db.Decimal(20, 4)
+  idempotencyKey     String @unique
+
+  refundRequest      RefundRequest @relation(fields: [refundRequestId, organizationId, membershipId, currency], references: [id, organizationId, membershipId, currency], onDelete: Restrict)
+  fundingLot         FundingLot @relation(fields: [fundingLotId], references: [id], onDelete: Restrict)
+  partialPayment     PartialPayment? @relation(fields: [partialPaymentId], references: [id], onDelete: Restrict)
+  advanceMovementAllocation AdvanceMovementAllocation? @relation("RefundAdvanceSlice")
+  fundingLotEntries FundingLotEntry[] @relation("RefundAllocationLotEntries")
+
+  @@index([refundRequestId])
+  @@index([fundingLotId])
+  @@index([partialPaymentId])
+  @@map("refund_allocations")
+}
+
+model OrganizationAccountingPolicy {
+  id                    String @id @default(uuid())
+  organizationId        String
+  currency              String
+  dualApprovalThreshold Decimal @db.Decimal(20, 4)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  adjustmentOperations  AdjustmentOperation[]
+
+  @@unique([organizationId, currency])
+  @@unique([id, organizationId, currency])
+  @@map("organization_accounting_policies")
+}
+
+model AdjustmentOperation {
+  id                 String @id @default(uuid())
+  organizationId     String
+  accountId          String
+  membershipId       String
+  currency           String
+  policyId           String
+  createdByMembershipId String
+  operationReference String
+  idempotencyKey     String
+  direction          AdjustmentDirection
+  amount             Decimal @db.Decimal(20, 4)
+  isSensitive        Boolean @default(false)
+  requiresDualApproval Boolean
+  thresholdAtCreation Decimal @db.Decimal(20, 4)
+  status             AdjustmentStatus
+  accountingOperationId String @unique
+  advanceMovementId String? @unique
+  correctsOperationId String?
+  reason             String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  account            AdvanceAccount @relation(fields: [accountId, organizationId, membershipId, currency], references: [id, organizationId, membershipId, currency], onDelete: Restrict)
+  createdBy          Membership @relation("AdjustmentCreator", fields: [createdByMembershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  policy             OrganizationAccountingPolicy @relation(fields: [policyId, organizationId, currency], references: [id, organizationId, currency], onDelete: Restrict)
+  accountingOperation AccountingOperation @relation("AdjustmentOperationAccounting", fields: [accountingOperationId], references: [id], onDelete: Restrict)
+  advanceMovement    AdvanceMovement? @relation("AdjustmentMovement", fields: [advanceMovementId], references: [id], onDelete: Restrict)
+  correctsOperation AdjustmentOperation? @relation("AdjustmentCorrection", fields: [correctsOperationId], references: [id], onDelete: Restrict)
+  corrections        AdjustmentOperation[] @relation("AdjustmentCorrection")
+  approvals          AdjustmentApproval[]
+  createdFundingLot  FundingLot? @relation("AdjustmentFundingLot")
+
+  @@unique([organizationId, accountId, operationReference])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([id, organizationId, membershipId, currency], map: "adjustment_operations_id_tenant_currency_key")
+  @@index([organizationId, status, createdAt])
+  @@map("adjustment_operations")
+}
+
+model AdjustmentApproval {
+  id                 String @id @default(uuid())
+  adjustmentOperationId String
+  organizationId     String
+  approverMembershipId String
+  decision           AdjustmentApprovalDecision
+  reason             String?
+  createdAt          DateTime @default(now())
+
+  adjustmentOperation AdjustmentOperation @relation(fields: [adjustmentOperationId], references: [id], onDelete: Restrict)
+  approver            Membership @relation("AdjustmentApprover", fields: [approverMembershipId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([adjustmentOperationId, approverMembershipId])
+  @@index([organizationId, approverMembershipId, createdAt])
+  @@map("adjustment_approvals")
 }
 
 // ======================================================

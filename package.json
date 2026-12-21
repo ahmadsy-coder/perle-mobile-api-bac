@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "test": "node -r dotenv/config --test --test-reporter=tap tests/*.test.js",
     "prisma:init": "npx prisma init",
     "prisma:generate": "prisma generate",
     "prisma:db-push": "prisma db push",

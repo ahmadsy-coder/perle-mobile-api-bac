@@ -1,4 +1,4 @@
-import rateLimit from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
 /**
  * Extraction de la vraie IP cliente.
@@ -7,12 +7,7 @@ import rateLimit from "express-rate-limit";
  * On est plus permissif que pour le web pour éviter de bloquer des
  * utilisateurs légitimes partageant la même IP mobile.
  */
-const getClientIp = (req) => {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (forwarded) return forwarded.split(",")[0].trim();
-  if (req.headers["x-real-ip"]) return req.headers["x-real-ip"];
-  return req.ip;
-};
+export const getClientIp = (req) => ipKeyGenerator(req.ip);
 
 /**
  * Rate limiter général
@@ -28,8 +23,6 @@ export const generalLimiter = rateLimit({
 
   standardHeaders: true,
   legacyHeaders: false,
-  validate: false,
-
   message: {
     success: false,
     message: "Trop de requêtes, veuillez réessayer plus tard",
@@ -61,8 +54,6 @@ export const authLimiter = rateLimit({
 
   standardHeaders: true,
   legacyHeaders: false,
-  validate: false,
-
   // ✅ Ne compte pas les connexions réussies
   skipSuccessfulRequests: true,
 
@@ -86,8 +77,6 @@ export const registerLimiter = rateLimit({
 
   standardHeaders: true,
   legacyHeaders: false,
-  validate: false,
-
   message: {
     success: false,
     message:
@@ -108,8 +97,6 @@ export const refreshTokenLimiter = rateLimit({
 
   standardHeaders: true,
   legacyHeaders: false,
-  validate: false,
-
   message: {
     success: false,
     message: "Trop de tentatives de rafraîchissement de token",
@@ -129,8 +116,6 @@ export const uploadLimiter = rateLimit({
 
   standardHeaders: true,
   legacyHeaders: false,
-  validate: false,
-
   message: {
     success: false,
     message: "Trop d'uploads. Réessayez plus tard.",
@@ -151,7 +136,6 @@ export const crudLimiter = rateLimit({
 
   standardHeaders: true,
   legacyHeaders: false,
-  validate: false,
 
   message: {
     success: false,

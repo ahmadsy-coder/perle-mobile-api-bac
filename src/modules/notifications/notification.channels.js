@@ -5,33 +5,30 @@ class BaseChannel {
 
 class InAppChannel extends BaseChannel {
   get name() { return "IN_APP"; }
-  async send(notification, member) { return true; }
+  async send() { return { status: "DELIVERED" }; }
 }
 
 class EmailChannel extends BaseChannel {
   get name() { return "EMAIL"; }
-  async send(notification, member) {
-    // TODO: Brancher SendGrid / Nodemailer
-    console.log(`[EMAIL] → ${member.email} : ${notification.title}`);
-    return true;
+  async send() {
+    console.info("[EMAIL] Simulation uniquement; aucun message envoyé.");
+    return { status: "SIMULATED" };
   }
 }
 
 class SmsChannel extends BaseChannel {
   get name() { return "SMS"; }
-  async send(notification, member) {
-    // TODO: Brancher Africa's Talking / Twilio
-    console.log(`[SMS] → ${member.phone} : ${notification.message}`);
-    return true;
+  async send() {
+    console.info("[SMS] Simulation uniquement; aucun message envoyé.");
+    return { status: "SIMULATED" };
   }
 }
 
 class WhatsAppChannel extends BaseChannel {
   get name() { return "WHATSAPP"; }
-  async send(notification, member) {
-    // TODO: Brancher Twilio WhatsApp / 360Dialog
-    console.log(`[WHATSAPP] → ${member.phone} : ${notification.message}`);
-    return true;
+  async send() {
+    console.info("[WHATSAPP] Simulation uniquement; aucun message envoyé.");
+    return { status: "SIMULATED" };
   }
 }
 

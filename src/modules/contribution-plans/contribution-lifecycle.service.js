@@ -4,7 +4,6 @@ import { pushTokenService } from "../push-tokens/push-token.service.js";
 import {
   ForbiddenError,
   NotFoundError,
-  ConflictError,
   BadRequestError,
 } from "../../shared/errors/AppError.js";
 
@@ -12,10 +11,16 @@ const planRepo = new ContributionPlanRepository();
 
 // ─── Pure Helpers ─────────────────────────────────────────────
 const getMonthRange = (date) => {
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  const end = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  const start = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1),
+  );
+  const end = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1),
+  );
   return { gte: start, lt: end, from: start, to: end };
 };
+
+const getPeriodKey = (date) => date.toISOString().slice(0, 7);
 
 const calculateDueDate = (frequency, offsetDays = 0) => {
   const d = new Date();
@@ -77,35 +82,31 @@ export class ContributionLifecycleService {
 
     const dueDate = calculateDueDate(plan.frequency, dueDateOffset);
     const period = getMonthRange(dueDate);
-    const dueDateRange = { gte: period.gte, lt: period.lt };
-
-    const existingCount = await planRepo.countContributionsForPeriod(
-      planId,
-      organizationId,
-      dueDateRange,
-    );
-    if (existingCount > 0 && !force) {
-      throw new ConflictError("Cotisations déjà générées pour cette période");
-    }
-
-    const members = await planRepo.findActiveMembers(organizationId);
-    if (members.length === 0)
-      throw new NotFoundError("Aucun membre actif trouvé");
+    const periodKey = getPeriodKey(dueDate);
 
     const result = await prisma.$transaction(async (tx) => {
-      if (force && existingCount > 0) {
-        await planRepo.deleteManyContributions(
-          tx,
-          planId,
-          organizationId,
-          dueDateRange,
-        );
-      }
+      const members = await planRepo.findActiveMembers(organizationId, tx);
+      if (members.length === 0)
+        throw new NotFoundError("Aucun membre actif trouvé");
 
-      const contributionsData = members.map((member) => ({
+      const existing = await planRepo.findContributionsForPeriod(
+        tx,
+        members.map((member) => member.id),
+        planId,
+        organizationId,
+        periodKey,
+      );
+      const existingMembershipIds = new Set(
+        existing.map((contribution) => contribution.membershipId),
+      );
+      const missingMembers = members.filter(
+        (member) => !existingMembershipIds.has(member.id),
+      );
+      const contributionsData = missingMembers.map((member) => ({
         membershipId: member.id,
         contributionPlanId: planId,
         organizationId,
+        periodKey,
         amount: resolveAmount(plan, member),
         dueDate,
         status: "PENDING",
@@ -115,7 +116,11 @@ export class ContributionLifecycleService {
         tx,
         contributionsData,
       );
+      const createdMembershipIds = new Set(
+        created.map((contribution) => contribution.membershipId),
+      );
       const provisionalCount = members.filter((m) => !m.userId).length;
+      const skippedCount = members.length - created.length;
 
       await planRepo.createAuditLogInTx(tx, {
         action: "GENERATE_CONTRIBUTIONS",
@@ -125,11 +130,12 @@ export class ContributionLifecycleService {
         organizationId,
         membershipId: admin.id,
         details: {
-          generatedCount: created.count,
+          generatedCount: created.length,
+          skippedCount,
           periodFrom: period.from,
           periodTo: period.to,
           dueDate,
-          force,
+          forceRequested: force,
           totalMembers: members.length,
           provisionalMembers: provisionalCount,
           withAccount: members.length - provisionalCount,
@@ -137,10 +143,15 @@ export class ContributionLifecycleService {
       });
 
       return {
-        generated: created.count,
+        generatedCount: created.length,
+        skippedCount,
         dueDate,
         period,
-        members,
+        newMemberUserIds: members
+          .filter(
+            (member) => createdMembershipIds.has(member.id) && member.userId,
+          )
+          .map((member) => member.userId),
         stats: {
           total: members.length,
           provisional: provisionalCount,
@@ -149,12 +160,9 @@ export class ContributionLifecycleService {
       };
     });
 
-    const membersWithAccount = result.members.filter((m) => m.userId);
-    if (membersWithAccount.length > 0) {
-      const userIds = membersWithAccount.map((m) => m.userId);
-
+    if (result.newMemberUserIds.length > 0) {
       pushTokenService
-        .sendToUsers(userIds, {
+        .sendToUsers(result.newMemberUserIds, {
           title: "Nouvelle cotisation",
           body: `Une nouvelle cotisation "${plan.name}" a été générée. Échéance : ${formatDate(result.dueDate)}.`,
           data: {
@@ -169,7 +177,7 @@ export class ContributionLifecycleService {
         );
     }
 
-    const { members: _, ...finalResult } = result;
+    const { newMemberUserIds: _, ...finalResult } = result;
     return finalResult;
   }
 
@@ -187,60 +195,67 @@ export class ContributionLifecycleService {
     if (!plan) throw new NotFoundError("Plan invalide ou inactif");
 
     const dueDate = calculateDueDate(plan.frequency);
-    const period = getMonthRange(dueDate);
-    const dueDateRange = { gte: period.gte, lt: period.lt };
+    const periodKey = getPeriodKey(dueDate);
 
-    const exists = await planRepo.findExistingContributionForPeriod(
-      membershipId,
-      planId,
-      organizationId,
-      dueDateRange,
-    );
-    if (exists)
-      throw new ConflictError(
-        "Cotisation déjà existante pour ce membre sur cette période",
-      );
-
-    const contribution = await planRepo.createContribution({
-      membershipId,
-      contributionPlanId: planId,
-      organizationId,
-      amount: resolveAmount(plan, member),
-      dueDate,
-      status: "PENDING",
-    });
-
-    await planRepo.createAuditLog({
-      action: "ASSIGN_CONTRIBUTION",
-      resource: "contribution",
-      resourceId: contribution.id,
-      userId,
-      organizationId,
-      membershipId: admin.id,
-      details: {
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await planRepo.findExistingContributionForPeriod(
+        tx,
         membershipId,
         planId,
-        amount: contribution.amount,
-        dueDate,
-        isProvisional: !member.userId,
-        memberName: member.userId
-          ? `${member.user?.prenom} ${member.user?.nom}`
-          : `${member.provisionalFirstName} ${member.provisionalLastName}`,
-      },
+        organizationId,
+        periodKey,
+      );
+      if (existing) return { contribution: existing, created: false };
+
+      const { contribution, created } = await planRepo.createContributionIfAbsent(
+        tx,
+        {
+          membershipId,
+          contributionPlanId: planId,
+          organizationId,
+          periodKey,
+          amount: resolveAmount(plan, member),
+          dueDate,
+          status: "PENDING",
+        },
+      );
+
+      if (created) {
+        await planRepo.createAuditLogInTx(tx, {
+          action: "ASSIGN_CONTRIBUTION",
+          resource: "contribution",
+          resourceId: contribution.id,
+          userId,
+          organizationId,
+          membershipId: admin.id,
+          details: {
+            membershipId,
+            planId,
+            amount: contribution.amount,
+            dueDate: contribution.dueDate,
+            isProvisional: !member.userId,
+            memberName: member.userId
+              ? `${member.user?.prenom} ${member.user?.nom}`
+              : `${member.provisionalFirstName} ${member.provisionalLastName}`,
+          },
+        });
+      }
+
+      return { contribution, created };
     });
 
     // Notification push si le membre a un compte (non bloquant)
-    if (member.userId) {
+    if (result.created && member.userId) {
       pushTokenService
         .sendToUser(member.userId, {
           title: "Nouvelle cotisation assignée",
-          body: `Une cotisation "${plan.name}" de ${formatAmount(contribution.amount)} vous a été assignée. Échéance : ${formatDate(dueDate)}.`,
+          body: `Une cotisation "${plan.name}" de ${formatAmount(result.contribution.amount)} vous a été assignée. Échéance : ${formatDate(result.contribution.dueDate)}.`,
           data: {
             type: "CONTRIBUTION_ASSIGNED",
-            contributionId: contribution.id,
+            contributionId: result.contribution.id,
             planId,
             organizationId,
-            dueDate: dueDate.toISOString(),
+            dueDate: result.contribution.dueDate.toISOString(),
           },
         })
         .catch((err) =>
@@ -248,7 +263,7 @@ export class ContributionLifecycleService {
         );
     }
 
-    return contribution;
+    return result.contribution;
   }
 
   async updateContributionStatus(

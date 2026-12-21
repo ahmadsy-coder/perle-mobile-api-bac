@@ -1,0 +1,144 @@
+{
+  "planHash": "da0479a1b03c91fea72b1a13c7975eeaa384ca62af3f75c93fd9e82f31aaf24d",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-10T16:47:34.5059238Z",
+  "retryCount": 2,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "prisma-schema-validates",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\nLoaded Prisma config from prisma.config.ts.\r\n\r\nPrisma config detected, skipping environment variable loading.\r\nPrisma schema loaded from prisma\\schema.prisma\r\nThe schema at prisma\\schema.prisma is valid \uD83D\uDE80\r\n",
+        "durationMs": 3327
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "npm warn Unknown env config \u0022scripts-prepend-node-path\u0022. This will stop working in the next major version of npm. See \u0060npm help npmrc\u0060 for supported config options.\r\n\r\n\u003E dahira-platform@1.0.0 test\r\n\u003E node --test --test-reporter=tap tests/contribution-lifecycle.integration.test.js\r\n\r\nTAP version 13\r\n# \u26A0\uFE0F  JWT_DURATION non d\u00E9fini \u2014 valeur par d\u00E9faut : 15m\r\n# \u26A0\uFE0F  JWT_REFRESH_DURATION non d\u00E9fini \u2014 valeur par d\u00E9faut : 30d\r\n# {\u0022level\u0022:30,\u0022time\u0022:\u00222026-12-10T16:47:32.629Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022userCount\u0022:1,\u0022tokenCount\u0022:0,\u0022title\u0022:\u0022Nouvelle cotisation\u0022,\u0022msg\u0022:\u0022[PUSH] sendToUsers\u0022}\r\n# {\u0022level\u0022:40,\u0022time\u0022:\u00222026-12-10T16:47:32.629Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022userIds\u0022:[\u00224bef0dc4-d906-43ce-a5d3-f232c3b271bb\u0022],\u0022msg\u0022:\u0022[PUSH] Aucun token actif trouv\u00E9 pour ces utilisateurs\u0022}\r\n# Subtest: assignment, generation, retries, and concurrent calls preserve one contribution per cycle\r\n    # Subtest: assignment is idempotent and generation adds only missing members\r\n    ok 1 - assignment is idempotent and generation adds only missing members\r\n      ---\r\n      duration_ms: 207.3548\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: repeated generation creates nothing and preserves records\r\n    ok 2 - repeated generation creates nothing and preserves records\r\n      ---\r\n      duration_ms: 25.9636\r\n      type: \u0027test\u0027\r\n      ...\r\n# prisma:error \r\n# Invalid \u0060prisma.contribution.create()\u0060 invocation:\r\n# Unique constraint failed on the fields: (\u0060organizationId\u0060,\u0060contributionPlanId\u0060,\u0060membershipId\u0060,\u0060periodKey\u0060)\r\n    # Subtest: database uniqueness rejects a duplicate cycle\r\n    ok 3 - database uniqueness rejects a duplicate cycle\r\n      ---\r\n      duration_ms: 6.968\r\n      type: \u0027test\u0027\r\n      ...\r\n# {\u0022level\u0022:30,\u0022time\u0022:\u00222026-12-10T16:47:32.830Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022userCount\u0022:1,\u0022tokenCount\u0022:0,\u0022title\u0022:\u0022Nouvelle cotisation\u0022,\u0022msg\u0022:\u0022[PUSH] sendToUsers\u0022}\r\n# {\u0022level\u0022:40,\u0022time\u0022:\u00222026-12-10T16:47:32.831Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022userIds\u0022:[\u00224bef0dc4-d906-43ce-a5d3-f232c3b271bb\u0022],\u0022msg\u0022:\u0022[PUSH] Aucun token actif trouv\u00E9 pour ces utilisateurs\u0022}\r\n    # Subtest: concurrent generation calls do not create duplicates\r\n    ok 4 - concurrent generation calls do not create duplicates\r\n      ---\r\n      duration_ms: 23.162\r\n      type: \u0027test\u0027\r\n      ...\r\n# {\u0022level\u0022:30,\u0022time\u0022:\u00222026-12-10T16:47:32.850Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022userCount\u0022:1,\u0022tokenCount\u0022:0,\u0022title\u0022:\u0022Nouvelle cotisation\u0022,\u0022msg\u0022:\u0022[PUSH] sendToUsers\u0022}\r\n# {\u0022level\u0022:40,\u0022time\u0022:\u00222026-12-10T16:47:32.850Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022userIds\u0022:[\u00224bef0dc4-d906-43ce-a5d3-f232c3b271bb\u0022],\u0022msg\u0022:\u0022[PUSH] Aucun token actif trouv\u00E9 pour ces utilisateurs\u0022}\r\n    # Subtest: concurrent assignment and generation share one cycle row\r\n    ok 5 - concurrent assignment and generation share one cycle row\r\n      ---\r\n      duration_ms: 19.0797\r\n      type: \u0027test\u0027\r\n      ...\r\n    # Subtest: concurrent repeated assignments return the same contribution\r\n    ok 6 - concurrent repeated assignments return the same contribution\r\n      ---\r\n      duration_ms: 13.5109\r\n      type: \u0027test\u0027\r\n      ...\r\n    1..6\r\nok 1 - assignment, generation, retries, and concurrent calls preserve one contribution per cycle\r\n  ---\r\n  duration_ms: 383.68\r\n  type: \u0027test\u0027\r\n  ...\r\n1..1\r\n# tests 7\r\n# suites 0\r\n# pass 7\r\n# fail 0\r\n# cancelled 0\r\n# skipped 0\r\n# todo 0\r\n# duration_ms 779.9928\r\n",
+        "durationMs": 1439,
+        "testResults": {
+          "testFramework": "unknown",
+          "runnerDetectedFrom": "none",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "health-endpoint-200",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n{\u0022message\u0022:\u0022API is running\u0022,\u0022version\u0022:\u00221.0.0\u0022,\u0022timestamp\u0022:\u00222026-12-10T16:47:34.499Z\u0022}\n--- server output ---\n\u26A0\uFE0F  JWT_DURATION non d\u00E9fini \u2014 valeur par d\u00E9faut : 15m\r\n\u26A0\uFE0F  JWT_REFRESH_DURATION non d\u00E9fini \u2014 valeur par d\u00E9faut : 30d\r\n{\u0022level\u0022:30,\u0022time\u0022:\u00222026-12-10T16:47:34.170Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022msg\u0022:\u0022API middlewares initialized\u0022}\r\n(node:18380) [WRN_ERL_DEPRECATED_DEFAULT_EXPORT] DeprecationWarning: The default export of express-rate-limit is deprecated and will be removed in the next major version. Use the named export instead: import { rateLimit } from \u0027express-rate-limit\u0027. See https://express-rate-limit.github.io/WRN_ERL_DEPRECATED_DEFAULT_EXPORT/ for more information.\r\n(Use \u0060node.EXE --trace-deprecation ...\u0060 to show where the warning was created)\r\n\u2705 Connect\u00E9 \u00E0 PostgreSQL via Prisma\r\n{\u0022level\u0022:30,\u0022time\u0022:\u00222026-12-10T16:47:34.349Z\u0022,\u0022env\u0022:\u0022test\u0022,\u0022app\u0022:\u0022gestion-api\u0022,\u0022msg\u0022:\u0022\u2705 Cron jobs d\u00E9marr\u00E9s (Architecture Anti-Doublon)\u0022}\r\n\uD83D\uDE80 Serveur d\u00E9marr\u00E9 sur http://localhost:34567\r\n\uD83D\uDCDA Docs : http://localhost:34567/api/docs\r\n\uD83C\uDF0D Environnement : test\r\n",
+        "durationMs": 1541
+      }
+    ],
+    "executions": [
+      {
+        "source": "prisma-schema-validates",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npx.CMD",
+        "args": [
+          "prisma",
+          "validate"
+        ],
+        "cwd": "C:\\dev\\perle-mobile-api-bac",
+        "env": {
+          "DATABASE_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public",
+          "DIRECT_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public"
+        },
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v26.13.0",
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 18232,
+          "Completed": true,
+          "ProcessesObserved": 10,
+          "ProcessesTerminated": 2,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "test"
+        ],
+        "cwd": "C:\\dev\\perle-mobile-api-bac",
+        "env": {
+          "TEST_DATABASE_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public"
+        },
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v26.13.0",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "11.20.0",
+        "cleanup": {
+          "RootProcessId": 18116,
+          "Completed": true,
+          "ProcessesObserved": 8,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "health-endpoint-200",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "src/server.js"
+        ],
+        "cwd": "C:\\dev\\perle-mobile-api-bac",
+        "env": {
+          "DATABASE_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public",
+          "DIRECT_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public",
+          "JWT_SECRET": "\u003Credacted\u003E",
+          "JWT_REFRESH_SECRET": "\u003Credacted\u003E",
+          "NODE_ENV": "test",
+          "PORT": "34567"
+        },
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v26.13.0",
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 18380,
+          "Completed": true,
+          "ProcessesObserved": 2,
+          "ProcessesTerminated": 2,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}

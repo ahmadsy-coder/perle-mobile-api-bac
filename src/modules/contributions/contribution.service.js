@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ContributionRepository } from "./contribution.repository.js";
 import { prisma } from "../../config/database.js";
 import {
@@ -20,14 +21,6 @@ export class ContributionService {
     if (!membership)
       throw new ForbiddenError("Accès non autorisé à cette organisation");
     return membership;
-  }
-
-  async #getContributionOrFail(contributionId, organizationId, include = {}) {
-    const contribution = await contribRepo.findById(contributionId, include);
-    if (!contribution || contribution.organizationId !== organizationId) {
-      throw new NotFoundError("Cotisation non trouvée dans cette organisation");
-    }
-    return contribution;
   }
 
   #remaining(contribution) {
@@ -260,20 +253,27 @@ export class ContributionService {
       organizationId,
       ["ADMIN", "FINANCIAL_MANAGER"],
     );
-    const contribution = await this.#getContributionOrFail(
-      contributionId,
-      organizationId,
-      { contributionPlan: true },
-    );
-
-    if (contribution.status === "PAID")
-      throw new ConflictError("Cette cotisation est déjà payée");
-
-    const remaining = this.#remaining(contribution);
-    if (paymentData.amountPaid !== remaining)
-      throw new BadRequestError(`Le montant exact requis est ${remaining}`);
-
     const result = await prisma.$transaction(async (tx) => {
+      const contribution = await contribRepo.lockContributionInTx(
+        tx,
+        contributionId,
+        organizationId,
+        { contributionPlan: true },
+      );
+      if (!contribution) {
+        throw new NotFoundError(
+          "Cotisation non trouvée dans cette organisation",
+        );
+      }
+      if (contribution.status === "PAID")
+        throw new ConflictError("Cette cotisation est déjà payée");
+      if (contribution.status === "CANCELLED")
+        throw new ConflictError("Cette cotisation est annulée");
+
+      const remaining = this.#remaining(contribution);
+      if (paymentData.amountPaid !== remaining)
+        throw new BadRequestError(`Le montant exact requis est ${remaining}`);
+
       const wallet = await contribRepo.findWallet(tx, organizationId);
       if (!wallet)
         throw new NotFoundError("Wallet non trouvé pour cette organisation");
@@ -298,7 +298,7 @@ export class ContributionService {
         currency: wallet.currency,
         paymentMethod: paymentData.paymentMethod,
         paymentStatus: "COMPLETED",
-        reference: `CONT-${Date.now()}-${contributionId.slice(-6)}`,
+        reference: `CONT-${randomUUID()}-${contributionId.slice(-6)}`,
         metadata: { contributionId },
       });
 
@@ -308,7 +308,7 @@ export class ContributionService {
         totalIncome: { increment: paymentData.amountPaid },
       });
 
-      return updatedContribution;
+      return { contribution, updatedContribution };
     });
 
     await contribRepo.createAuditLog({
@@ -321,12 +321,15 @@ export class ContributionService {
       financialImpact: paymentData.amountPaid,
       details: {
         amount: paymentData.amountPaid,
-        contributionPlanName: contribution.contributionPlan.name,
+        contributionPlanName: result.contribution.contributionPlan.name,
       },
     });
 
-    await this.#sendPaymentNotification(contribution, paymentData.amountPaid);
-    return result;
+    await this.#sendPaymentNotification(
+      result.contribution,
+      paymentData.amountPaid,
+    );
+    return result.updatedContribution;
   }
 
   async addPartialPayment(
@@ -340,21 +343,33 @@ export class ContributionService {
       organizationId,
       ["ADMIN", "FINANCIAL_MANAGER"],
     );
-    const contribution = await this.#getContributionOrFail(
-      contributionId,
-      organizationId,
-      { organization: { include: { settings: true } }, contributionPlan: true },
-    );
-
-    if (!contribution.organization.settings.allowPartialPayments)
-      throw new ForbiddenError("Paiements partiels non autorisés");
-    if (
-      paymentData.amount <= 0 ||
-      paymentData.amount > this.#remaining(contribution)
-    )
-      throw new BadRequestError("Montant invalide");
-
     const result = await prisma.$transaction(async (tx) => {
+      const contribution = await contribRepo.lockContributionInTx(
+        tx,
+        contributionId,
+        organizationId,
+        {
+          organization: { include: { settings: true } },
+          contributionPlan: true,
+        },
+      );
+      if (!contribution) {
+        throw new NotFoundError(
+          "Cotisation non trouvée dans cette organisation",
+        );
+      }
+      if (contribution.status === "PAID")
+        throw new ConflictError("Cette cotisation est déjà payée");
+      if (contribution.status === "CANCELLED")
+        throw new ConflictError("Cette cotisation est annulée");
+      if (!contribution.organization.settings.allowPartialPayments)
+        throw new ForbiddenError("Paiements partiels non autorisés");
+      if (
+        paymentData.amount <= 0 ||
+        paymentData.amount > this.#remaining(contribution)
+      )
+        throw new BadRequestError("Montant invalide");
+
       const wallet = await contribRepo.findWallet(tx, organizationId);
       if (!wallet)
         throw new NotFoundError("Wallet non trouvé pour cette organisation");
@@ -389,7 +404,7 @@ export class ContributionService {
         currency: wallet.currency,
         paymentMethod: paymentData.paymentMethod,
         paymentStatus: "COMPLETED",
-        reference: `PARTIAL-${Date.now()}-${contributionId.slice(-6)}`,
+        reference: `PARTIAL-${randomUUID()}-${contributionId.slice(-6)}`,
         description: `Paiement partiel pour ${contribution.contributionPlan.name}`,
         metadata: { contributionId, isPartialPayment: true },
       });
@@ -399,7 +414,7 @@ export class ContributionService {
         totalIncome: { increment: paymentData.amount },
       });
 
-      return updatedContribution;
+      return { contribution, updatedContribution };
     });
 
     await contribRepo.createAuditLog({
@@ -412,12 +427,12 @@ export class ContributionService {
       financialImpact: paymentData.amount,
       details: {
         amount: paymentData.amount,
-        newTotalPaid: result.amountPaid,
-        contributionPlanName: contribution.contributionPlan.name,
+        newTotalPaid: result.updatedContribution.amountPaid,
+        contributionPlanName: result.contribution.contributionPlan.name,
       },
     });
 
-    return result;
+    return result.updatedContribution;
   }
 
   // ─── Annulation ───────────────────────────────────────────────
@@ -432,17 +447,21 @@ export class ContributionService {
       organizationId,
       ["ADMIN"],
     );
-    const contribution = await this.#getContributionOrFail(
-      contributionId,
-      organizationId,
-      { contributionPlan: true },
-    );
+    const result = await prisma.$transaction(async (tx) => {
+      const contribution = await contribRepo.lockContributionInTx(
+        tx,
+        contributionId,
+        organizationId,
+        { contributionPlan: true },
+      );
+      if (!contribution) {
+        throw new NotFoundError(
+          "Cotisation non trouvée dans cette organisation",
+        );
+      }
+      if (contribution.status === "CANCELLED")
+        throw new ConflictError("Cotisation déjà annulée");
 
-    if (contribution.status === "CANCELLED")
-      throw new ConflictError("Cotisation déjà annulée");
-
-    // 👇 On stocke le résultat au lieu de return directement
-    const cancelledContribution = await prisma.$transaction(async (tx) => {
       if (contribution.amountPaid > 0) {
         const wallet = await contribRepo.findWallet(tx, organizationId);
         if (wallet) {
@@ -474,13 +493,12 @@ export class ContributionService {
         },
       });
 
-      return cancelledContribution;
+      return { contribution, cancelledContribution };
     });
 
-    // 👇 Notification après la transaction (non bloquante)
-    await this.#sendCancellationNotification(contribution);
+    await this.#sendCancellationNotification(result.contribution);
 
-    return cancelledContribution;
+    return result.cancelledContribution;
   }
 
   async getPlanMembersStatus(organizationId, planId, currentUserId) {

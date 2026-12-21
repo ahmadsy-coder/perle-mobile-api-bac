@@ -59,8 +59,8 @@ export class ContributionRepository extends BaseRepository {
   }
 
   async findByIdWithDetails(contributionId, organizationId) {
-    return prisma.contribution.findUnique({
-      where: { id: contributionId },
+    return prisma.contribution.findFirst({
+      where: { id: contributionId, organizationId },
       include: {
         membership: {
           include: {
@@ -89,6 +89,22 @@ export class ContributionRepository extends BaseRepository {
   async findById(contributionId, include = {}) {
     return prisma.contribution.findUnique({
       where: { id: contributionId },
+      include,
+    });
+  }
+
+  async lockContributionInTx(tx, contributionId, organizationId, include = {}) {
+    const lockedRows = await tx.$queryRaw`
+      SELECT "id"
+      FROM "contributions"
+      WHERE "id" = ${contributionId}
+        AND "organizationId" = ${organizationId}
+      FOR UPDATE
+    `;
+    if (lockedRows.length === 0) return null;
+
+    return tx.contribution.findFirst({
+      where: { id: contributionId, organizationId },
       include,
     });
   }

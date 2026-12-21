@@ -40,26 +40,45 @@ export class NotificationService {
 
   // ─── Dispatcher les canaux ────────────────────────────────────────────────
   async dispatchChannels(notification, contact, channels) {
-    let globalSuccess = true;
+    const results = [];
 
     for (const channelName of channels) {
       const channel = ChannelRegistry[channelName];
-      if (!channel) continue;
+      if (!channel) {
+        results.push({ channel: channelName, status: "FAILED" });
+        console.error(`[NOTIF] Canal inconnu: ${channelName}`);
+        continue;
+      }
 
       try {
-        await channel.send(notification, contact);
+        const result = await channel.send(notification, contact);
+        if (!["DELIVERED", "SIMULATED"].includes(result?.status)) {
+          throw new Error("Statut de livraison de canal invalide");
+        }
+        results.push({ channel: channelName, status: result.status });
       } catch (error) {
         console.error(`[NOTIF] Échec canal ${channelName}:`, error.message);
-        globalSuccess = false;
+        results.push({ channel: channelName, status: "FAILED" });
       }
     }
 
+    const hasFailure = results.some(({ status }) => status === "FAILED");
+    const hasSimulation = results.some(({ status }) => status === "SIMULATED");
+    const status = hasFailure ? "FAILED" : hasSimulation ? "PENDING" : "SENT";
+
     if (notification.id) {
-      const status = globalSuccess ? "SENT" : "FAILED";
-      await notifRepo.updateStatus(notification.id, status).catch(() => {});
+      await notifRepo.updateStatus(notification.id, status);
     }
 
-    return globalSuccess;
+    return {
+      status,
+      simulatedChannels: results
+        .filter(({ status: channelStatus }) => channelStatus === "SIMULATED")
+        .map(({ channel }) => channel),
+      failedChannels: results
+        .filter(({ status: channelStatus }) => channelStatus === "FAILED")
+        .map(({ channel }) => channel),
+    };
   }
 
   // ─── Envoyer une notification manuelle ───────────────────────────────────
@@ -97,12 +116,15 @@ export class NotificationService {
       for (const membership of memberships) {
         const contact = getMemberContact(membership);
         const notif = { id: null, title: data.title, message: data.message };
-        await this.dispatchChannels(notif, contact, channels).catch(() => {});
+        await this.dispatchChannels(notif, contact, channels);
       }
 
       return {
-        message: `Notification envoyée à ${memberships.length} membre(s)`,
+        message: `Notification enregistrée pour ${memberships.length} membre(s)`,
         count: memberships.length,
+        simulatedChannels: channels.filter((channel) =>
+          ["EMAIL", "SMS", "WHATSAPP"].includes(channel),
+        ),
       };
     }
 
@@ -124,9 +146,9 @@ export class NotificationService {
     });
 
     const contact = getMemberContact(membership);
-    await this.dispatchChannels(notification, contact, channels);
+    const delivery = await this.dispatchChannels(notification, contact, channels);
 
-    return notification;
+    return { ...notification, delivery };
   }
 
   // ─── Mes notifications (self-service) ────────────────────────────────────
@@ -225,9 +247,7 @@ export class NotificationService {
         relatedType: "CONTRIBUTION",
       });
 
-      await this.dispatchChannels(notification, contact, channels).catch(
-        () => {},
-      );
+      await this.dispatchChannels(notification, contact, channels);
       count++;
     }
 
@@ -268,9 +288,7 @@ export class NotificationService {
         relatedType: "DEBT",
       });
 
-      await this.dispatchChannels(notification, contact, channels).catch(
-        () => {},
-      );
+      await this.dispatchChannels(notification, contact, channels);
       count++;
     }
 
@@ -331,9 +349,7 @@ export class NotificationService {
       channels,
     });
 
-    await this.dispatchChannels(notification, contact, channels).catch(
-      () => {},
-    );
+    await this.dispatchChannels(notification, contact, channels);
   }
 
   async sendMembershipUpdate(organizationId, membershipId, message) {
@@ -355,9 +371,7 @@ export class NotificationService {
       channels,
     });
 
-    await this.dispatchChannels(notification, contact, channels).catch(
-      () => {},
-    );
+    await this.dispatchChannels(notification, contact, channels);
   }
 
   // ─── Notifications Événements ─────────────────────────────────

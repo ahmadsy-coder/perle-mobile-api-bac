@@ -10,7 +10,7 @@ const startServer = async () => {
     console.log("✅ Connecté à PostgreSQL via Prisma");
     startCronJobs();
 
-    const server = app.listen(env.PORT, "0.0.0.0", () => {
+    const server = app.listen(env.PORT, env.HOST, () => {
       console.log(`🚀 Serveur démarré sur http://localhost:${env.PORT}`);
       console.log(`📚 Docs : http://localhost:${env.PORT}/api/docs`);
       console.log(`🌍 Environnement : ${env.NODE_ENV}`);

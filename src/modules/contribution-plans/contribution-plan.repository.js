@@ -108,8 +108,8 @@ export class ContributionPlanRepository extends BaseRepository {
     });
   }
 
-  async findActiveMembers(organizationId) {
-    return prisma.membership.findMany({
+  async findActiveMembers(organizationId, client = prisma) {
+    return client.membership.findMany({
       where: { organizationId, status: "ACTIVE" },
       include: { user: { select: { gender: true, prenom: true, nom: true } } },
     });
@@ -123,45 +123,22 @@ export class ContributionPlanRepository extends BaseRepository {
     });
   }
 
-  async countContributionsForPeriod(planId, organizationId, dueDateRange) {
-    return prisma.contribution.count({
-      where: {
-        contributionPlanId: planId,
-        organizationId,
-        dueDate: dueDateRange,
-      },
-    });
-  }
-
-  async deleteContributionsForPeriod(planId, organizationId, dueDateRange) {
-    return prisma.contribution.deleteMany({
-      where: {
-        contributionPlanId: planId,
-        organizationId,
-        dueDate: dueDateRange,
-      },
-    });
-  }
-
   async findExistingContributionForPeriod(
+    client,
     membershipId,
     planId,
     organizationId,
-    dueDateRange,
+    periodKey,
   ) {
-    return prisma.contribution.findFirst({
+    return client.contribution.findUnique({
       where: {
-        membershipId,
-        contributionPlanId: planId,
-        organizationId,
-        dueDate: dueDateRange,
+        organizationId_contributionPlanId_membershipId_periodKey: {
+          organizationId,
+          contributionPlanId: planId,
+          membershipId,
+          periodKey,
+        },
       },
-    });
-  }
-
-  async createContribution(data) {
-    return prisma.contribution.create({
-      data,
       include: {
         membership: {
           include: {
@@ -177,17 +154,51 @@ export class ContributionPlanRepository extends BaseRepository {
     });
   }
 
-  async createManyContributions(tx, data) {
-    return tx.contribution.createMany({ data });
-  }
-
-  async deleteManyContributions(tx, planId, organizationId, dueDateRange) {
-    return tx.contribution.deleteMany({
+  async findContributionsForPeriod(
+    client,
+    membershipIds,
+    planId,
+    organizationId,
+    periodKey,
+  ) {
+    return client.contribution.findMany({
       where: {
+        membershipId: { in: membershipIds },
         contributionPlanId: planId,
         organizationId,
-        dueDate: dueDateRange,
+        periodKey,
       },
+      select: { membershipId: true },
+    });
+  }
+
+  async createContributionIfAbsent(tx, data) {
+    const created = await tx.contribution.createManyAndReturn({
+      data: [data],
+      skipDuplicates: true,
+      select: { id: true },
+    });
+    const contribution = await this.findExistingContributionForPeriod(
+      tx,
+      data.membershipId,
+      data.contributionPlanId,
+      data.organizationId,
+      data.periodKey,
+    );
+    if (!contribution) {
+      throw new Error("Contribution insert completed without a matching cycle row");
+    }
+
+    return { contribution, created: created.length === 1 };
+  }
+
+  async createManyContributions(tx, data) {
+    if (data.length === 0) return [];
+
+    return tx.contribution.createManyAndReturn({
+      data,
+      skipDuplicates: true,
+      select: { membershipId: true },
     });
   }
 

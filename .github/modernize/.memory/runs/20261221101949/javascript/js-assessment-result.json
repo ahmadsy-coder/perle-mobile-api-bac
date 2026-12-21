@@ -1,0 +1,125 @@
+{
+  "input_name": "JavaScript/TypeScript dependency updates",
+  "analysis_method": "npm-check-updates",
+  "status": "success",
+  "result": {
+    "finding": "18 dependency update(s) available",
+    "confidence": "high",
+    "evidence": [
+      "C:\\dev\\perle-mobile-api-bac\\.github\\modernize\\.memory\\runs\\20261221101949\\javascript\\js-assessment-report.md"
+    ],
+    "values": [
+      {
+        "category": "Updates",
+        "package": "compression",
+        "current": "^1.8.1",
+        "latest": "^1.8.2"
+      },
+      {
+        "category": "Updates",
+        "package": "cors",
+        "current": "^2.8.5",
+        "latest": "^2.8.6"
+      },
+      {
+        "category": "Updates",
+        "package": "jsonwebtoken",
+        "current": "^9.0.2",
+        "latest": "^9.0.3"
+      },
+      {
+        "category": "Updates",
+        "package": "cloudinary",
+        "current": "^2.8.0",
+        "latest": "^2.12.0"
+      },
+      {
+        "category": "Updates",
+        "package": "express",
+        "current": "^5.1.0",
+        "latest": "^5.3.0"
+      },
+      {
+        "category": "Updates",
+        "package": "express-rate-limit",
+        "current": "^8.2.1",
+        "latest": "^8.7.6"
+      },
+      {
+        "category": "Updates",
+        "package": "multer",
+        "current": "^2.0.2",
+        "latest": "^2.5.0"
+      },
+      {
+        "category": "Updates",
+        "package": "node-cron",
+        "current": "^4.2.1",
+        "latest": "^4.6.0"
+      },
+      {
+        "category": "Updates",
+        "package": "pino",
+        "current": "^10.1.0",
+        "latest": "^10.4.0"
+      },
+      {
+        "category": "Updates",
+        "package": "pino-pretty",
+        "current": "^13.1.2",
+        "latest": "^13.2.0"
+      },
+      {
+        "category": "Updates",
+        "package": "swagger-jsdoc",
+        "current": "^6.2.8",
+        "latest": "^6.3.0"
+      },
+      {
+        "category": "Updates",
+        "package": "zod",
+        "current": "^4.1.13",
+        "latest": "^4.6.7"
+      },
+      {
+        "category": "Updates",
+        "package": "@prisma/client",
+        "current": "^6.19.0",
+        "latest": "^7.10.1"
+      },
+      {
+        "category": "Updates",
+        "package": "dotenv",
+        "current": "^17.2.3",
+        "latest": "^18.0.10"
+      },
+      {
+        "category": "Updates",
+        "package": "expo-server-sdk",
+        "current": "^6.1.0",
+        "latest": "^8.0.0"
+      },
+      {
+        "category": "Updates",
+        "package": "helmet",
+        "current": "^8.1.0",
+        "latest": "^9.0.0"
+      },
+      {
+        "category": "Updates",
+        "package": "prisma",
+        "current": "^6.19.0",
+        "latest": "^7.10.1"
+      },
+      {
+        "category": "Updates",
+        "package": "uuid",
+        "current": "^13.0.0",
+        "latest": "^14.0.3"
+      }
+    ]
+  },
+  "execution_time_seconds": 0,
+  "timestamp": "2026-12-21T10:21:06.279Z",
+  "run_id": "20261221101949"
+}

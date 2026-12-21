@@ -368,7 +368,7 @@ router.patch(
  *             properties:
  *               force:
  *                 type: boolean
- *                 description: Forcer la génération même si des cotisations existent déjà pour la période en cours
+ *                 description: Conservé pour compatibilité. Les cotisations existantes ne sont jamais supprimées ni écrasées.
  *                 default: false
  *               dueDateOffset:
  *                 type: integer

@@ -1,0 +1,55 @@
+{
+  "generatedOnPlatform": "win32",
+  "projectType": "server",
+  "runtime": {
+    "kind": "node",
+    "executable": "node",
+    "expectedVersion": "v26.13.0"
+  },
+  "setup": [],
+  "assertions": [
+    {
+      "name": "prisma-schema-validates",
+      "kind": "process",
+      "command": "npx",
+      "args": ["prisma", "validate"],
+      "env": {
+        "DATABASE_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public",
+        "DIRECT_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public"
+      },
+      "verificationMethod": "exit-code",
+      "expected": "0",
+      "timeoutSeconds": 120
+    },
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "npm",
+      "args": ["test"],
+      "env": {
+        "TEST_DATABASE_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public"
+      },
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 180
+    },
+    {
+      "name": "health-endpoint-200",
+      "kind": "http-probe",
+      "startCommand": "node",
+      "startArgs": ["src/server.js"],
+      "env": {
+        "DATABASE_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public",
+        "DIRECT_URL": "postgresql://postgres@127.0.0.1:55439/perle_contribution_lifecycle_test?schema=public",
+        "JWT_SECRET": "runtime-validation-test-secret",
+        "JWT_REFRESH_SECRET": "runtime-validation-test-refresh-secret",
+        "NODE_ENV": "test",
+        "PORT": "34567"
+      },
+      "url": "http://127.0.0.1:34567/health",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 90
+    }
+  ]
+}

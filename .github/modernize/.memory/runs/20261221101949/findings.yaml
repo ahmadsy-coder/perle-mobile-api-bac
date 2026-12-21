@@ -1,0 +1,17 @@
+version: 1
+findings:
+  - id: "npm-check-updates::78d0323fd8ed"
+    skill: "npm-check-updates"
+    source: "npm-check-updates"
+    severity: "info"
+    title: "JavaScript/TypeScript dependency updates"
+    location: "(unknown)"
+    line: null
+    first_seen: "2026-12-21T10:25:14.752Z"
+    last_seen: "2026-12-21T10:25:14.752Z"
+    state: "new"
+    state_changed_at: "2026-12-21T10:25:14.752Z"
+    state_reason: ""
+    rationale: "C:\\dev\\perle-mobile-api-bac\\.github\\modernize\\.memory\\runs\\20261221101949\\javascript\\js-assessment-report.md"
+    runs:
+      - "20261221101949"
