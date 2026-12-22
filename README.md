@@ -29,12 +29,12 @@ Autorisez le port 3000 dans le pare-feu de l'ordinateur si nécessaire. Android 
 
 Le workflow `.github/workflows/ci-cd.yml` s'exécute sur les pull requests et les push vers `main`/`master`. Il installe les dépendances, démarre PostgreSQL, applique les migrations et lance les tests. Après succès, un push de branche ou un tag `vX.Y.Z` construit et publie l'image.
 
-Dans **Settings → Secrets and variables → Actions**, ajoutez ces secrets du dépôt GitHub :
+Pour publier également l'image sur Docker Hub, ajoutez ces secrets du dépôt GitHub dans **Settings → Secrets and variables → Actions** :
 
 - `DOCKERHUB_USERNAME`: identifiant Docker Hub.
 - `DOCKERHUB_TOKEN`: token d'accès Docker Hub avec droit de push.
 
-L'image est publiée sous `DOCKERHUB_USERNAME/dahira-platform`, avec des tags de branche, commit et version. Ce workflow publie l'image ; le redémarrage d'un serveur d'hébergement précis n'est pas configuré.
+Quand ces deux secrets existent, l'image est publiée sous `DOCKERHUB_USERNAME/dahira-platform`, avec des tags de branche, commit et version. Sans eux, le workflow construit et vérifie l'image sans publication, afin que le build de Render ne soit pas bloqué.
 
 ## Déploiement sur Render
 
