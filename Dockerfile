@@ -14,7 +14,7 @@ COPY prisma.config.ts ./
 # Generate the Prisma client in the same node_modules tree used at runtime.
 ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 ENV DIRECT_URL="postgresql://build:build@localhost:5432/build?schema=public"
-RUN pnpm prisma:generate
+RUN pnpm prisma:generate && test -d node_modules/.prisma/client
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
