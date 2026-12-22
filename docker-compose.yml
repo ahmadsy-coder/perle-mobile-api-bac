@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dahira}
+      POSTGRES_USER: ${POSTGRES_USER:-dahira}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dahira} -d ${POSTGRES_DB:-dahira}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      HOST: 0.0.0.0
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dahira}:${POSTGRES_PASSWORD:-local-dev-password}@db:5432/${POSTGRES_DB:-dahira}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-dahira}:${POSTGRES_PASSWORD:-local-dev-password}@db:5432/${POSTGRES_DB:-dahira}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-local-only-change-this-access-secret}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-only-change-this-refresh-secret}
+      JWT_DURATION: ${JWT_DURATION:-15m}
+      JWT_REFRESH_DURATION: ${JWT_REFRESH_DURATION:-30d}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:4200}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      WAVE_API_KEY: ${WAVE_API_KEY:-}
+      WAVE_WEBHOOK_SECRET: ${WAVE_WEBHOOK_SECRET:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${API_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  postgres_data:

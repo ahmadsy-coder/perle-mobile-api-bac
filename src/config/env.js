@@ -9,15 +9,8 @@ const REQUIRED_ALWAYS = [
   "JWT_REFRESH_SECRET",
 ];
 
-const REQUIRED_IN_PROD = [
-  "CLOUDINARY_CLOUD_NAME",
-  "CLOUDINARY_API_KEY",
-  "CLOUDINARY_API_SECRET",
-];
-
 const missing = [
   ...REQUIRED_ALWAYS.filter((k) => !process.env[k]),
-  ...(isProd ? REQUIRED_IN_PROD.filter((k) => !process.env[k]) : []),
 ];
 
 if (missing.length > 0) {
@@ -33,6 +26,15 @@ if (isNaN(PORT) || PORT < 1 || PORT > 65535) {
   process.exit(1);
 }
 
+const trustProxyValue = process.env.TRUST_PROXY ?? "1";
+const TRUST_PROXY = /^\d+$/.test(trustProxyValue)
+  ? Number(trustProxyValue)
+  : ["true", "yes"].includes(trustProxyValue.toLowerCase())
+    ? true
+    : ["false", "no", "off"].includes(trustProxyValue.toLowerCase())
+      ? false
+      : trustProxyValue;
+
 if (!process.env.JWT_DURATION) {
   console.warn("⚠️  JWT_DURATION non défini — valeur par défaut : 15m");
 }
@@ -44,6 +46,7 @@ if (!process.env.JWT_REFRESH_DURATION) {
 export const env = {
   PORT,
   HOST: process.env.HOST || "0.0.0.0",
+  TRUST_PROXY,
   NODE_ENV: process.env.NODE_ENV || "development",
   IS_PROD: isProd,
   IS_DEV: process.env.NODE_ENV === "development",

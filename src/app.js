@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import logger from "./config/logger.js";
 import { getCorsOptions } from "./config/cors.js";
+import { env } from "./config/env.js";
 import { generalLimiter } from "./config/rateLimiter.js";
 import swaggerJSDoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
@@ -27,7 +28,7 @@ const app = express();
 const specs = swaggerJSDoc(swaggerOptions);
 
 // ✅ CRITICAL: Trust proxy EN PREMIER (avant TOUS les middlewares)
-app.set("trust proxy", 1);
+app.set("trust proxy", env.TRUST_PROXY);
 
 // ✅ Middlewares globaux dans le bon ordre
 app.use(cors(getCorsOptions()));
