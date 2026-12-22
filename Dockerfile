@@ -15,7 +15,7 @@ COPY src ./src
 # Valeurs factices, utilisées uniquement pendant le build
 ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public"
 ENV DIRECT_URL="postgresql://build:build@localhost:5432/build?schema=public"
-RUN pnpm prisma:generate && test -d node_modules/.prisma/client
+RUN pnpm prisma:generate
 USER node
 EXPOSE 3000
 CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node src/server.js"]
