@@ -63,6 +63,19 @@ export class AuthController {
     }
   }
 
+  async changePassword(req, res, next) {
+    try {
+      const { currentPassword, newPassword } = req.validated.body;
+      await authService.changePassword(req.user.id, currentPassword, newPassword);
+      res.status(200).json({
+        success: true,
+        message: "Mot de passe modifié. Veuillez vous reconnecter.",
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async refreshToken(req, res, next) {
     try {
       const { refreshToken } = req.validated.body;

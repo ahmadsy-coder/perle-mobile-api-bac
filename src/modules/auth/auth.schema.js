@@ -11,6 +11,19 @@ export const loginSchema = z.object({
   }),
 });
 
+export const changePasswordSchema = z.object({
+  body: z.object({
+    currentPassword: z.string().min(1, "Le mot de passe actuel est requis"),
+    newPassword: z
+      .string()
+      .min(8, "Le nouveau mot de passe doit contenir au moins 8 caractères")
+      .regex(
+        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+        "Le nouveau mot de passe doit contenir au moins une majuscule, une minuscule et un chiffre"
+      ),
+  }),
+});
+
 export const registerSchema = z.object({
   body: z.object({
     prenom: z

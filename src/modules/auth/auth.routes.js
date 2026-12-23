@@ -10,6 +10,7 @@ import {
   refreshTokenSchema,
   updateProfileSchema,
   updateCanCreateOrgSchema,
+  changePasswordSchema,
 } from "./auth.schema.js";
 import {
   authLimiter,
@@ -485,6 +486,45 @@ router.put(
   sanitizeBody,
   validate(updateProfileSchema),
   authController.updateProfile
+);
+
+/**
+ * @swagger
+ * /api/auth/change-password:
+ *   post:
+ *     summary: Changer le mot de passe de l'utilisateur connecté
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [currentPassword, newPassword]
+ *             properties:
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *               newPassword:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 8
+ *                 description: Doit contenir une majuscule, une minuscule et un chiffre.
+ *     responses:
+ *       200:
+ *         description: Mot de passe modifié. Les sessions existantes doivent se reconnecter.
+ *       401:
+ *         description: Mot de passe actuel incorrect ou authentification manquante.
+ *       400:
+ *         description: Nouveau mot de passe invalide.
+ */
+router.post(
+  "/change-password",
+  protect(),
+  validate(changePasswordSchema),
+  authController.changePassword
 );
 
 /**

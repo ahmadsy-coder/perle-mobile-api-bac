@@ -173,6 +173,22 @@ export class AuthService {
     return user;
   }
 
+  async changePassword(userId, currentPassword, newPassword) {
+    const user = await authRepo.findById(userId);
+    if (!user) throw new NotFoundError("Utilisateur");
+
+    if (!user.password || !(await comparePassword(currentPassword, user.password))) {
+      throw new UnauthorizedError("Le mot de passe actuel est incorrect");
+    }
+
+    if (await comparePassword(newPassword, user.password)) {
+      throw new UnauthorizedError("Le nouveau mot de passe doit être différent de l'ancien");
+    }
+
+    const hashedPassword = await hashPassword(newPassword);
+    await authRepo.updatePasswordAndRevokeTokens(userId, hashedPassword);
+  }
+
   // ─── Mise à jour du profil ────────────────────────────────────
   async updateProfile(userId, data, file) {
     const user = await authRepo.findById(userId);

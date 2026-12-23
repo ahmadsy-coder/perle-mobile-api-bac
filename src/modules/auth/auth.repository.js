@@ -97,6 +97,20 @@ export class AuthRepository extends BaseRepository {
     });
   }
 
+  async updatePasswordAndRevokeTokens(userId, password) {
+    return prisma.$transaction([
+      prisma.user.update({
+        where: { id: userId },
+        data: { password },
+        select: { id: true },
+      }),
+      prisma.refreshToken.updateMany({
+        where: { userId, isRevoked: false },
+        data: { isRevoked: true },
+      }),
+    ]);
+  }
+
   async updateCanCreateOrganization(userId, canCreateOrganization) {
     return prisma.user.update({
       where: { id: userId },
